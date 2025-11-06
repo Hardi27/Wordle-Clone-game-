@@ -1,0 +1,63 @@
+.levelmap-page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #e0e7ff 0%, #ffffff 100%);
+  padding: 24px 16px 56px;
+}
+
+.levelmap-header {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.levelmap-sub { color: #6b7280; }
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 14px;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.level-node {
+  position: relative;
+  height: 72px;
+  border: none;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.15s ease;
+}
+.level-node:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(0,0,0,0.12); }
+
+.level-node.locked { cursor: not-allowed; filter: grayscale(0.5) opacity(0.8); }
+.level-node.done { background: linear-gradient(90deg, #34d399, #10b981); color: #fff; }
+.level-node.unlocked:not(.done) { background: linear-gradient(90deg, #6366f1, #60a5fa); color: #fff; }
+
+.level-node .num {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.levelmap-actions {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.map-back {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: none;
+  background: #111827;
+  color: #fff;
+}
+
+

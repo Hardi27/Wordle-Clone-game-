@@ -1,0 +1,132 @@
+/* Layout */
+.game-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 100vh;
+  padding: 32px 16px 56px;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+}
+
+.box {
+  width: 56px;
+  height: 56px;
+  background-color: #ffffff;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: #111827;
+  transition: transform 0.08s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.box.filled {
+  transform: scale(1.04);
+}
+
+.box.flip {
+  animation: flip 320ms ease;
+}
+
+@keyframes flip {
+  0% { transform: rotateX(0deg); }
+  50% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0deg); }
+}
+
+.box.green { background-color: #22c55e; color: #fff; border-color: #16a34a; }
+.box.yellow { background-color: #eab308; color: #fff; border-color: #ca8a04; }
+.box.grey { background-color: #9ca3af; color: #fff; border-color: #6b7280; }
+
+/* Keyboard */
+.alphabet-container {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.alphabet-btn {
+  padding: 10px 14px;
+  min-width: 40px;
+  font-size: 15px;
+  background-color: #111827;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.2s ease;
+}
+.alphabet-btn.correct { background: #16a34a; }
+.alphabet-btn.present { background: #eab308; color: #111; }
+.alphabet-btn.absent { background: #6b7280; }
+
+
+.alphabet-btn:hover { transform: translateY(-1px); }
+.alphabet-btn:active { transform: translateY(0); }
+
+.check-btn {
+  margin-top: 16px;
+  padding: 12px 20px;
+  font-size: 16px;
+  background: linear-gradient(90deg, #22c55e, #16a34a);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.check-btn:disabled {
+  background: #d1d5db;
+  cursor: not-allowed;
+}
+
+.status {
+  margin-top: 20px;
+  font-weight: 700;
+}
+
+.tip {
+  margin-top: 10px;
+  color: #6b7280;
+}
+
+/* Controls bar */
+.controls {
+  margin: 20px auto 8px;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.control-btn {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: none;
+  background: #111827;
+  color: #fff;
+  cursor: pointer;
+}
+
+.control-btn.secondary {
+  background: #374151;
+}

@@ -1,0 +1,33 @@
+.modal-backdrop2 {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.modal-card {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+  padding: 20px 18px;
+  max-width: 520px;
+  width: 92%;
+}
+
+.modal-actions {
+  margin-top: 16px;
+  text-align: right;
+}
+
+.modal-close {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: none;
+  background: #111827;
+  color: #fff;
+}
+
+
