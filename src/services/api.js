@@ -18,17 +18,20 @@ const getGuestId = () => {
 // API Headers
 const getHeaders = (includeAuth = true) => {
   const headers = {
-    'Content-Type': 'application/json',
-    'x-guest-id': getGuestId()
+    'Content-Type': 'application/json'
   };
-  
-  if (includeAuth) {
-    const token = getToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+
+  // Only include guest-id if not authenticated OR when auth headers are not requested
+  const token = getToken();
+  if (!includeAuth || !token) {
+    headers['x-guest-id'] = getGuestId();
   }
-  
+
+  // Include auth token if requested and available
+  if (includeAuth && token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
   return headers;
 };
 
@@ -68,7 +71,13 @@ export const authAPI = {
     }
     
     // Store token
-    setToken(data.token);
+    if (data.token) {
+      setToken(data.token);
+      console.log('✅ Login successful, token stored:', data.token.substring(0, 20) + '...');
+      console.log('✅ Token in localStorage:', !!localStorage.getItem('auth_token'));
+    } else {
+      console.error('❌ No token received from login response');
+    }
     return data;
   },
 
@@ -97,9 +106,14 @@ export const authAPI = {
 export const gameAPI = {
   startGame: async (difficulty = 'easy', level = 1) => {
     try {
+      const headers = getHeaders(true);
+      const token = getToken();
+      
+      console.log('🎮 Starting game:', { difficulty, level, hasToken: !!token, headers: Object.keys(headers) });
+      
       const res = await fetch(`${API_BASE}/api/game/start`, {
         method: "POST",
-        headers: getHeaders(false),
+        headers: headers,
         body: JSON.stringify({ difficulty, level }),
       });
       
@@ -107,11 +121,14 @@ export const gameAPI = {
       try { data = await res.json(); } catch {}
       
       if (!res.ok) {
+        console.error('❌ Game start failed:', { status: res.status, error: data?.error });
         throw new Error(data?.error || `Failed to start game (${res.status})`);
       }
       
+      console.log('✅ Game started successfully:', data);
       return data;
     } catch (error) {
+      console.error('❌ Game start error:', error);
       if (error.name === 'TypeError' && error.message.includes('fetch')) {
         throw new Error('Cannot connect to server. Please make sure the backend server is running on port 4000.');
       }
@@ -204,14 +221,172 @@ export const adminAPI = {
     }
     
     return data;
+  },
+
+  getUsers: async (page = 1, limit = 20) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    const res = await fetch(`${API_BASE}/api/admin/users?${params.toString()}`, {
+      headers: getHeaders(true),
+    });
+    let data; try { data = await res.json(); } catch {}
+    if (!res.ok) throw new Error(data?.error || `Failed to get users (${res.status})`);
+    return data;
+  },
+
+  deleteUser: async (userId) => {
+    const res = await fetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+      headers: getHeaders(true),
+    });
+    let data; try { data = await res.json(); } catch {}
+    if (!res.ok) throw new Error(data?.error || `Failed to delete user (${res.status})`);
+    return data;
+  },
+
+  deleteWord: async (wordId) => {
+    const res = await fetch(`${API_BASE}/api/admin/words/${wordId}`, {
+      method: "DELETE",
+      headers: getHeaders(true),
+    });
+    
+    let data;
+    try { data = await res.json(); } catch {}
+    
+    if (!res.ok) {
+      throw new Error(data?.error || `Failed to delete word (${res.status})`);
+    }
+    
+    return data;
+  },
+
+  getStats: async () => {
+    const res = await fetch(`${API_BASE}/api/admin/stats`, {
+      headers: getHeaders(true),
+    });
+    
+    let data;
+    try { data = await res.json(); } catch {}
+    
+    if (!res.ok) {
+      throw new Error(data?.error || `Failed to get stats (${res.status})`);
+    }
+    
+    return data;
+  },
+
+  getRecentGames: async (sinceISO, page = 1, limit = 20) => {
+    const params = new URLSearchParams({
+      since: sinceISO || new Date(Date.now() - 24*60*60*1000).toISOString(),
+      page: String(page),
+      limit: String(limit)
+    });
+    const res = await fetch(`${API_BASE}/api/admin/activity/games?${params.toString()}`, {
+      headers: getHeaders(true),
+    });
+    let data; try { data = await res.json(); } catch {}
+    if (!res.ok) throw new Error(data?.error || `Failed to get recent games (${res.status})`);
+    return data;
+  },
+
+  getRecentUsers: async (sinceISO, page = 1, limit = 20) => {
+    const params = new URLSearchParams({
+      since: sinceISO || new Date(Date.now() - 24*60*60*1000).toISOString(),
+      page: String(page),
+      limit: String(limit)
+    });
+    const res = await fetch(`${API_BASE}/api/admin/activity/users?${params.toString()}`, {
+      headers: getHeaders(true),
+    });
+    let data; try { data = await res.json(); } catch {}
+    if (!res.ok) throw new Error(data?.error || `Failed to get recent users (${res.status})`);
+    return data;
   }
 };
 
-// Progress API (placeholder - implement on server if needed)
+// Progress API
 export const apiGetProgress = async (userId, difficulty) => {
-  // Placeholder implementation - returns default progress
-  // TODO: Implement actual API call when server endpoint is ready
-  return { highestLevelCompleted: 0 };
+  try {
+    const res = await fetch(`${API_BASE}/api/user/progress/${difficulty}`, {
+      headers: getHeaders(true),
+    });
+
+    let data;
+    try { data = await res.json(); } catch {}
+
+    if (!res.ok) {
+      // If not authenticated, return 0 progress
+      if (res.status === 401 || res.status === 403) {
+        return { highestLevelCompleted: 0 };
+      }
+      throw new Error(data?.error || `Failed to get progress (${res.status})`);
+    }
+
+    return data;
+  } catch (error) {
+    console.error('Progress API error:', error);
+    return { highestLevelCompleted: 0 };
+  }
+};
+
+// User Progress API
+export const apiGetUserProgress = async (difficulty) => {
+  try {
+    const res = await fetch(`${API_BASE}/api/user/progress/${difficulty}`, {
+      headers: getHeaders(true),
+    });
+
+    let data;
+    try { data = await res.json(); } catch {}
+
+    if (!res.ok) {
+      // If not authenticated, return 0 progress
+      if (res.status === 401 || res.status === 403) {
+        return { highestLevelCompleted: 0 };
+      }
+      throw new Error(data?.error || `Failed to get progress (${res.status})`);
+    }
+
+    return data;
+  } catch (error) {
+    console.error('User Progress API error:', error);
+    return { highestLevelCompleted: 0 };
+  }
+};
+
+// Demo/Development APIs
+export const demoAPI = {
+  resetGuestSessions: async () => {
+    const res = await fetch(`${API_BASE}/api/demo/reset-guests`, {
+      method: "POST",
+      headers: getHeaders(false),
+    });
+    
+    let data;
+    try { data = await res.json(); } catch {}
+    
+    if (!res.ok) {
+      throw new Error(data?.error || `Failed to reset guest sessions (${res.status})`);
+    }
+    
+    return data;
+  },
+
+  resetGuestSession: async (guestId) => {
+    const res = await fetch(`${API_BASE}/api/demo/reset-guest`, {
+      method: "POST",
+      headers: getHeaders(false),
+      body: JSON.stringify({ guestId }),
+    });
+    
+    let data;
+    try { data = await res.json(); } catch {}
+    
+    if (!res.ok) {
+      throw new Error(data?.error || `Failed to reset guest session (${res.status})`);
+    }
+    
+    return data;
+  }
 };
 
 // Utility functions

@@ -8,6 +8,7 @@ import WordleGame from "./components/WordleGame";
 import LevelMap from "./components/LevelMap";
 import LeaderboardPage from "./components/LeaderboardPage";
 import UserProfile from "./components/UserProfile";
+import AdminPanel from "./components/AdminPanel";
 import { loadUserAuth } from "./utils/storage";
 import { isAuthenticated } from "./services/api";
 
@@ -85,16 +86,6 @@ function App() {
             />
           }
         />
-        <Route
-          path="/game/:level"
-          element={
-            <WordleGame
-              userType={userType}
-              guestGames={guestGames}
-              setGuestGames={setGuestGames}
-            />
-          }
-        />
         <Route path="/map/:difficulty" element={<LevelMap />} />
         <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route
@@ -107,6 +98,17 @@ function App() {
             />
           }
         />
+        <Route
+          path="/game/:level"
+          element={
+            <WordleGame
+              userType={userType}
+              guestGames={guestGames}
+              setGuestGames={setGuestGames}
+            />
+          }
+        />
+        <Route path="/admin" element={<AdminPanel />} />
       </Routes>
     </Router>
   );

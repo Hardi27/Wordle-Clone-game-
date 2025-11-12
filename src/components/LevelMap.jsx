@@ -22,18 +22,33 @@ function readProgress(difficulty) {
 export default function LevelMap() {
   const { difficulty = "easy" } = useParams();
   const navigate = useNavigate();
-  const total = (LEVELS[difficulty] || LEVELS.easy).length;
+  // We have 20 levels per difficulty in the database
+  const total = 20;
   const [completed, setCompleted] = useState(0);
 
   useEffect(() => {
-    const auth = loadUserAuth();
-    if (!auth) {
-      setCompleted(loadLocalProgress(difficulty));
-      return;
-    }
-    apiGetProgress(auth.userId, difficulty)
-      .then((doc) => setCompleted(doc.highestLevelCompleted || 0))
-      .catch(() => setCompleted(loadLocalProgress(difficulty)));
+    const loadProgress = async () => {
+      const auth = loadUserAuth();
+      if (!auth) {
+        setCompleted(loadLocalProgress(difficulty));
+        return;
+      }
+      try {
+        const progress = await apiGetProgress(auth.userId, difficulty);
+        setCompleted(progress.highestLevelCompleted || 0);
+      } catch (error) {
+        console.error('Failed to load progress:', error);
+        setCompleted(loadLocalProgress(difficulty));
+      }
+    };
+    loadProgress();
+    
+    // Refresh progress when component is focused (returning from game)
+    const handleFocus = () => {
+      loadProgress();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
   }, [difficulty]);
 
   return (

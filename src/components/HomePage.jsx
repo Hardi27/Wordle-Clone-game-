@@ -29,13 +29,24 @@ function HomePage({ setUserType, userType }) {
       <div className="button-container">
         <button 
           className="fancy-btn" 
-          onClick={() => isLoggedIn ? navigate('/levels') : setShowModal(true)}
+          onClick={() => {
+            if (isLoggedIn) {
+              navigate('/levels');
+            } else {
+              setShowModal(true);
+            }
+          }}
         >
           <span>🎮</span> Start Playing
         </button>
         <button className="fancy-btn secondary" onClick={() => navigate('/leaderboard')}>
           <span>🏆</span> Leaderboard
         </button>
+        {isLoggedIn && userData?.role === 'admin' && (
+          <button className="fancy-btn secondary" onClick={() => navigate('/admin')}>
+            <span>⚡</span> Admin Panel
+          </button>
+        )}
       </div>
       
       {showModal && (

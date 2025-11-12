@@ -30,7 +30,9 @@ function LeaderboardPage() {
         setLeaderboard(prev => [...prev, ...(response.leaderboard || [])]);
       }
       
-      setHasMore(response.hasMore || false);
+      // Check if there are more pages
+      const totalPages = response.pagination?.totalPages || 1;
+      setHasMore(currentPage < totalPages);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -44,7 +46,8 @@ function LeaderboardPage() {
   
   const loadMore = async () => {
     if (!loading && hasMore) {
-      setPage(prev => prev + 1);
+      const nextPage = page + 1;
+      setPage(nextPage);
       await fetchLeaderboard(false);
     }
   };
@@ -167,6 +170,12 @@ function LeaderboardPage() {
             >
               Best Time
             </button>
+            <button
+              className={`filter-btn ${sortBy === 'totalPoints' ? 'active' : ''}`}
+              onClick={() => handleFilterChange('sort', 'totalPoints')}
+            >
+              Points
+            </button>
           </div>
         </div>
       </div>
@@ -182,18 +191,22 @@ function LeaderboardPage() {
         <>
           <div className="leaderboard-table">
             <div className="table-header">
-              <div className="col-rank">Rank</div>
+                  <div className="col-rank">Rank</div>
               <div className="col-player">Player</div>
               <div className="col-games">Games</div>
+              <div className="col-points">Points</div>
               <div className="col-winrate">Win Rate</div>
               <div className="col-time">Best Time</div>
               <div className="col-attempts">Avg Attempts</div>
             </div>
             
             {leaderboard.map((user, index) => {
-              const globalRank = (page - 1) * 20 + index + 1;
+              // Calculate rank based on current page and index
+              const currentPage = page || 1;
+              const globalRank = (currentPage - 1) * 20 + index + 1;
+              const winRate = user.winRate || (user.totalGamesPlayed > 0 ? user.totalGamesWon / user.totalGamesPlayed : 0);
               return (
-                <div key={user._id || index} className={`table-row ${globalRank <= 3 ? 'top-player' : ''}`}>
+                <div key={user._id || user.username || index} className={`table-row ${globalRank <= 3 ? 'top-player' : ''}`}>
                   <div className="col-rank">
                     <span className={`rank-badge ${globalRank <= 3 ? 'medal' : ''}`}>
                       {globalRank <= 3 ? ['🥇', '🥈', '🥉'][globalRank - 1] : `#${globalRank}`}
@@ -201,22 +214,23 @@ function LeaderboardPage() {
                   </div>
                   <div className="col-player">
                     <div className="player-info">
-                      <span className="username">{user.username}</span>
+                      <span className="username">{user.username || 'Anonymous'}</span>
                       {globalRank <= 10 && <span className="top-badge">TOP 10</span>}
                     </div>
                   </div>
-                  <div className="col-games">{user.totalGamesPlayed}</div>
+                  <div className="col-games">{user.totalGamesPlayed || 0}</div>
+                  <div className="col-points">{user.totalPoints || 0}</div>
                   <div className="col-winrate">
-                    <span className="percentage">{(user.winRate * 100).toFixed(1)}%</span>
+                    <span className="percentage">{(winRate * 100).toFixed(1)}%</span>
                     <div className="progress-bar">
                       <div 
                         className="progress-fill" 
-                        style={{ width: `${user.winRate * 100}%` }}
+                        style={{ width: `${Math.min(100, winRate * 100)}%` }}
                       ></div>
                     </div>
                   </div>
                   <div className="col-time">{formatTime(user.bestTime)}</div>
-                  <div className="col-attempts">{user.averageAttempts.toFixed(1)}</div>
+                  <div className="col-attempts">{(user.averageAttempts || 0).toFixed(1)}</div>
                 </div>
               );
             })}

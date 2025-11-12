@@ -31,7 +31,7 @@ export default function LevelMap() {
       setCompleted(loadLocalProgress(difficulty));
       return;
     }
-    apiGetProgress(auth.userId, difficulty)
+    apiGetProgress(difficulty)
       .then((doc) => setCompleted(doc.highestLevelCompleted || 0))
       .catch(() => setCompleted(loadLocalProgress(difficulty)));
   }, [difficulty]);

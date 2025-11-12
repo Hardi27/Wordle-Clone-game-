@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "./WordleGame.css";
 import { gameAPI, isAuthenticated, authAPI } from "../services/api";
-import { loadUserAuth } from "../utils/storage";
+import { loadUserAuth, loadLocalProgress, saveLocalProgress } from "../utils/storage";
 import { getWordForLevel } from "../data/levels";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
@@ -20,13 +20,21 @@ export default function WordleGame() {
     hint: "",
     difficulty: difficulty || "easy",
     gameId: null,
-    startedAt: null
+    startedAt: null,
   });
-  
-  const [grid, setGrid] = useState(Array(MAX_ATTEMPTS).fill().map(() => Array(5).fill("")));
+
+  const [grid, setGrid] = useState(
+    Array(MAX_ATTEMPTS)
+      .fill()
+      .map(() => Array(5).fill(""))
+  );
   const [currentRow, setCurrentRow] = useState(0);
   const [currentCol, setCurrentCol] = useState(0);
-  const [colors, setColors] = useState(Array(MAX_ATTEMPTS).fill().map(() => Array(5).fill("")));
+  const [colors, setColors] = useState(
+    Array(MAX_ATTEMPTS)
+      .fill()
+      .map(() => Array(5).fill(""))
+  );
   const [keyboard, setKeyboard] = useState({});
   const [gameStatus, setGameStatus] = useState("playing"); // playing, won, lost
   const [message, setMessage] = useState("");
@@ -34,6 +42,11 @@ export default function WordleGame() {
   const [hintUsed, setHintUsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [points, setPoints] = useState(() => {
+    const saved = localStorage.getItem("wordlePoints");
+    return saved ? parseInt(saved, 10) : 0;
+  });
+  const [userTotalPoints, setUserTotalPoints] = useState(null);
 
   // Initialize game
   useEffect(() => {
@@ -50,35 +63,44 @@ export default function WordleGame() {
     }
   }, [gameStatus, gameState.startedAt]);
 
+  // Save points to localStorage
+  useEffect(() => {
+    localStorage.setItem("wordlePoints", points);
+  }, [points]);
+
+  // Load profile points when authenticated
+  useEffect(() => {
+    if (isAuthenticated()) {
+      authAPI.getProfile().then(r => setUserTotalPoints(r?.user?.totalPoints ?? 0)).catch(() => {});
+    }
+  }, []);
+
   const startNewGame = async (difficulty = "easy") => {
     try {
       setLoading(true);
       setError("");
 
-      // If we have level number, use local word data
       if (number) {
         const levelData = getWordForLevel(difficulty, parseInt(number));
         setGameState({
           word: levelData.word,
           hint: levelData.hint,
-          difficulty: difficulty,
+          difficulty,
           gameId: null,
-          startedAt: Date.now()
+          startedAt: Date.now(),
         });
       } else {
-        // Use API for random games
-        const response = await gameAPI.startGame(difficulty);
-
+        const response = await gameAPI.startGame(difficulty, null);
         setGameState({
           word: response.word,
           hint: response.hint,
           difficulty: response.difficulty,
           gameId: response.gameId,
-          startedAt: Date.now()
+          startedAt: Date.now(),
         });
       }
 
-      // Reset game board
+      // Reset board
       setGrid(Array(MAX_ATTEMPTS).fill().map(() => Array(5).fill("")));
       setColors(Array(MAX_ATTEMPTS).fill().map(() => Array(5).fill("")));
       setCurrentRow(0);
@@ -88,7 +110,6 @@ export default function WordleGame() {
       setTimeElapsed(0);
       setHintUsed(false);
       setKeyboard({});
-
     } catch (err) {
       setError(err.message);
       if (err.message.includes("Daily limit reached")) {
@@ -99,24 +120,26 @@ export default function WordleGame() {
     }
   };
 
-  const handleKeyPress = useCallback((key) => {
-    if (gameStatus !== "playing" || loading) return;
+  const handleKeyPress = useCallback(
+    (key) => {
+      if (gameStatus !== "playing" || loading) return;
 
-    if (key === "BACKSPACE") {
-      handleBackspace();
-    } else if (key === "ENTER") {
-      handleSubmit();
-    } else if (ALPHABET.includes(key)) {
-      handleLetterInput(key);
-    }
-  }, [gameStatus, loading, currentRow, currentCol]);
+      if (key === "BACKSPACE") {
+        handleBackspace();
+      } else if (key === "ENTER") {
+        handleSubmit();
+      } else if (ALPHABET.includes(key)) {
+        handleLetterInput(key);
+      }
+    },
+    [gameStatus, loading, currentRow, currentCol]
+  );
 
-  // Keyboard event listener
   useEffect(() => {
     const handleKeyDown = (e) => {
       handleKeyPress(e.key.toUpperCase());
     };
-    
+
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyPress]);
@@ -144,13 +167,11 @@ export default function WordleGame() {
 
     const guess = grid[currentRow].join("");
     const newColors = calculateColors(guess, gameState.word);
-    
-    // Update colors
+
     const newColorsGrid = [...colors];
     newColorsGrid[currentRow] = newColors;
     setColors(newColorsGrid);
 
-    // Update keyboard colors
     updateKeyboardColors(guess, newColors);
 
     const won = guess === gameState.word;
@@ -168,73 +189,104 @@ export default function WordleGame() {
     const colors = Array(5).fill("");
     const wordArray = word.split("");
     const guessArray = guess.split("");
-    
-    // First pass: mark correct letters (green)
+
     for (let i = 0; i < 5; i++) {
       if (guessArray[i] === wordArray[i]) {
         colors[i] = "green";
-        wordArray[i] = null; // Mark as used
+        wordArray[i] = null;
       }
     }
-    
-    // Second pass: mark misplaced letters (yellow)
+
     for (let i = 0; i < 5; i++) {
       if (colors[i] !== "green") {
         const letterIndex = wordArray.indexOf(guessArray[i]);
         if (letterIndex !== -1) {
           colors[i] = "yellow";
-          wordArray[letterIndex] = null; // Mark as used
+          wordArray[letterIndex] = null;
         } else {
           colors[i] = "gray";
         }
       }
     }
-    
+
     return colors;
   };
 
   const updateKeyboardColors = (guess, colors) => {
     const newKeyboard = { ...keyboard };
-    
+
     for (let i = 0; i < 5; i++) {
       const letter = guess[i];
       const color = colors[i];
-      
-      // Only update if new color is better (green > yellow > gray)
-      if (!newKeyboard[letter] || 
-          (color === "green") || 
-          (color === "yellow" && newKeyboard[letter] !== "green")) {
+      if (
+        !newKeyboard[letter] ||
+        color === "green" ||
+        (color === "yellow" && newKeyboard[letter] !== "green")
+      ) {
         newKeyboard[letter] = color;
       }
     }
-    
     setKeyboard(newKeyboard);
   };
 
   const useHint = () => {
     if (hintUsed || gameStatus !== "playing") return;
-    
     setHintUsed(true);
     setMessage(`💡 Hint: ${gameState.hint}`);
   };
 
+  const calculatePoints = (won, attempts, time, hints, difficulty) => {
+    if (!won) return 0;
+
+    const difficultyMultiplier = {
+      easy: 1,
+      medium: 1.5,
+      hard: 2,
+    };
+
+    const basePoints = 1000;
+    const attemptBonus = (MAX_ATTEMPTS - attempts) * 100;
+    const timeBonus = Math.max(0, 60 - time) * 10;
+    const hintPenalty = hints * 200;
+
+    const totalPoints =
+      (basePoints + attemptBonus + timeBonus - hintPenalty) *
+      (difficultyMultiplier[difficulty] || 1);
+
+    return Math.max(10, Math.floor(totalPoints));
+  };
+
   const endGame = async (won, attempts) => {
     const finalTime = Math.floor((Date.now() - gameState.startedAt) / 1000);
-    
     setGameStatus(won ? "won" : "lost");
     setMessage(won ? "🎉 Congratulations! You won!" : `Game Over! The word was ${gameState.word}`);
-    
-    // Submit game results if authenticated
+
+    // ✅ Award points if won
+    if (won) {
+      setPoints((prev) => prev + 10);
+      // Update local progress for level map when playing a numbered level
+      if (number) {
+        const n = parseInt(number, 10) || 1;
+        const prevCompleted = loadLocalProgress(gameState.difficulty);
+        if (n > prevCompleted) {
+          saveLocalProgress(gameState.difficulty, n, points + 10);
+        }
+      }
+    }
+
+    // ✅ Submit to backend if logged in
     if (isAuthenticated()) {
       try {
         await gameAPI.submitGame({
           gameId: gameState.gameId,
           word: gameState.word,
           difficulty: gameState.difficulty,
-          attempts: grid.filter(row => row.some(cell => cell !== "")),
+          level: number ? parseInt(number, 10) : undefined,
+          attempts: grid.filter((row) => row.some((cell) => cell !== "")),
           won,
           timeTaken: finalTime,
-          hintsUsed: hintUsed ? 1 : 0
+          hintsUsed: hintUsed ? 1 : 0,
+          points: won ? 10 : 0,
         });
       } catch (err) {
         console.error("Failed to submit game:", err);
@@ -242,18 +294,13 @@ export default function WordleGame() {
     }
   };
 
-  const restartGame = () => {
-    startNewGame(gameState.difficulty);
-  };
-
-  const changeDifficulty = (difficulty) => {
-    startNewGame(difficulty);
-  };
+  const restartGame = () => startNewGame(gameState.difficulty);
+  const changeDifficulty = (difficulty) => startNewGame(difficulty);
 
   const formatTime = (seconds) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
   if (loading) {
@@ -286,10 +333,10 @@ export default function WordleGame() {
         <div className="game-info">
           <h1>Wordle Clone</h1>
           <div className="difficulty-selector">
-            {["easy", "medium", "hard"].map(diff => (
+            {["easy", "medium", "hard"].map((diff) => (
               <button
                 key={diff}
-                className={`difficulty-btn ${gameState.difficulty === diff ? 'active' : ''}`}
+                className={`difficulty-btn ${gameState.difficulty === diff ? "active" : ""}`}
                 onClick={() => changeDifficulty(diff)}
               >
                 {diff.toUpperCase()}
@@ -297,7 +344,7 @@ export default function WordleGame() {
             ))}
           </div>
         </div>
-        
+
         <div className="game-stats">
           <div className="stat">
             <span className="stat-label">Time:</span>
@@ -306,6 +353,10 @@ export default function WordleGame() {
           <div className="stat">
             <span className="stat-label">Attempts:</span>
             <span className="stat-value">{currentRow + 1}/{MAX_ATTEMPTS}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">Points:</span>
+            <span className="stat-value">{isAuthenticated() ? (userTotalPoints ?? 0) : points}</span>
           </div>
           {isGuest && (
             <div className="guest-info">
@@ -339,27 +390,18 @@ export default function WordleGame() {
       </div>
 
       <div className="game-controls">
-        <button
-          className="hint-btn"
-          onClick={useHint}
-          disabled={hintUsed || gameStatus !== "playing"}
-        >
+        <button className="hint-btn" onClick={useHint} disabled={hintUsed || gameStatus !== "playing"}>
           💡 Hint {hintUsed && "(Used)"}
         </button>
-        
-        <button
-          className="restart-btn"
-          onClick={restartGame}
-        >
+
+        <button className="restart-btn" onClick={restartGame}>
           🔄 New Game
         </button>
-        
-        <button
-          className="home-btn"
-          onClick={() => navigate("/")}
-        >
+
+        <button className="home-btn" onClick={() => navigate("/")}>
           🏠 Home
         </button>
+
         {isAuthenticated() && (
           <button
             className="logout-btn"
@@ -375,7 +417,7 @@ export default function WordleGame() {
 
       <div className="virtual-keyboard">
         <div className="keyboard-row">
-          {ALPHABET.slice(0, 10).map(letter => (
+          {ALPHABET.slice(0, 10).map((letter) => (
             <button
               key={letter}
               className={`keyboard-key ${keyboard[letter] || ""}`}
@@ -386,7 +428,7 @@ export default function WordleGame() {
           ))}
         </div>
         <div className="keyboard-row">
-          {ALPHABET.slice(10, 19).map(letter => (
+          {ALPHABET.slice(10, 19).map((letter) => (
             <button
               key={letter}
               className={`keyboard-key ${keyboard[letter] || ""}`}
@@ -397,13 +439,10 @@ export default function WordleGame() {
           ))}
         </div>
         <div className="keyboard-row">
-          <button
-            className="keyboard-key special-key"
-            onClick={() => handleKeyPress("ENTER")}
-          >
+          <button className="keyboard-key special-key" onClick={() => handleKeyPress("ENTER")}>
             ENTER
           </button>
-          {ALPHABET.slice(19).map(letter => (
+          {ALPHABET.slice(19).map((letter) => (
             <button
               key={letter}
               className={`keyboard-key ${keyboard[letter] || ""}`}
@@ -412,10 +451,7 @@ export default function WordleGame() {
               {letter}
             </button>
           ))}
-          <button
-            className="keyboard-key special-key"
-            onClick={() => handleKeyPress("BACKSPACE")}
-          >
+          <button className="keyboard-key special-key" onClick={() => handleKeyPress("BACKSPACE")}>
             ⌫
           </button>
         </div>
@@ -428,6 +464,7 @@ export default function WordleGame() {
             <p>Time: {formatTime(timeElapsed)}</p>
             <p>Attempts: {currentRow + 1}</p>
             <p>Word: {gameState.word}</p>
+            <p>Points Earned: {gameStatus === "won" ? "+10" : "0"}</p>
             <div className="modal-actions">
               <button onClick={restartGame}>Play Again</button>
               <button onClick={() => navigate("/")}>Go Home</button>

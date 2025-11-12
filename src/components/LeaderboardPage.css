@@ -165,7 +165,7 @@
 
 .table-header {
   display: grid;
-  grid-template-columns: 80px 1fr 100px 120px 100px 120px;
+  grid-template-columns: 80px 1fr 100px 100px 120px 100px 120px;
   gap: 15px;
   padding: 20px 25px;
   background: rgba(0, 0, 0, 0.2);
@@ -178,7 +178,7 @@
 
 .table-row {
   display: grid;
-  grid-template-columns: 80px 1fr 100px 120px 100px 120px;
+  grid-template-columns: 80px 1fr 100px 100px 120px 100px 120px;
   gap: 15px;
   padding: 20px 25px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
@@ -259,7 +259,7 @@
   letter-spacing: 0.3px;
 }
 
-.col-games, .col-time, .col-attempts {
+.col-games, .col-points, .col-time, .col-attempts {
   display: flex;
   align-items: center;
   justify-content: center;

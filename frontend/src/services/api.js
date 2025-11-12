@@ -99,11 +99,12 @@ export const authAPI = {
 
 // Game APIs
 export const gameAPI = {
-  startGame: async (difficulty = 'easy') => {
+  startGame: async (difficulty = 'easy', level = null) => {
+    // Use auth headers so logged-in users are NOT tracked as guests during start
     const res = await fetch(`${API_BASE}/api/game/start`, {
       method: "POST",
-      headers: getHeaders(false),
-      body: JSON.stringify({ difficulty }),
+      headers: getHeaders(true),
+      body: JSON.stringify({ difficulty, level }),
     });
     
     let data;
@@ -136,10 +137,12 @@ export const gameAPI = {
 
 // Leaderboard API
 export const leaderboardAPI = {
-  getLeaderboard: async (page = 1, limit = 20, difficulty = null) => {
+  getLeaderboard: async (page = 1, limit = 20, difficulty = null, timeFilter = 'all', sortBy = 'winRate') => {
     const params = new URLSearchParams({
       page: page.toString(),
-      limit: limit.toString()
+      limit: limit.toString(),
+      sortBy,
+      timeFilter
     });
     
     if (difficulty) params.append('difficulty', difficulty);
@@ -202,11 +205,17 @@ export const adminAPI = {
   }
 };
 
-// Progress API (placeholder - implement on server if needed)
-export const apiGetProgress = async (userId, difficulty) => {
-  // Placeholder implementation - returns default progress
-  // TODO: Implement actual API call when server endpoint is ready
-  return { highestLevelCompleted: 0 };
+// Progress API
+export const apiGetProgress = async (difficulty) => {
+  const res = await fetch(`${API_BASE}/api/user/progress/${encodeURIComponent(difficulty)}`, {
+    headers: getHeaders(true),
+  });
+  let data;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to get progress (${res.status})`);
+  }
+  return data;
 };
 
 // Utility functions

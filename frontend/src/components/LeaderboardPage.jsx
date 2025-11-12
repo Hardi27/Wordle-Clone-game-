@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { leaderboardAPI } from "../services/api";
 import "./LeaderboardPage.css";
+import { loadUserAuth } from "../utils/storage";
 
 function LeaderboardPage() {
   const navigate = useNavigate();
@@ -13,6 +14,7 @@ function LeaderboardPage() {
   const [sortBy, setSortBy] = useState('winRate'); // winRate, totalGames, bestTime
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
+  const [currentUserRank, setCurrentUserRank] = useState(null);
 
   const fetchLeaderboard = useCallback(async (resetPage = true) => {
     try {
@@ -30,7 +32,9 @@ function LeaderboardPage() {
         setLeaderboard(prev => [...prev, ...(response.leaderboard || [])]);
       }
       
-      setHasMore(response.hasMore || false);
+      const totalPages = response?.pagination?.totalPages || 1;
+      const curPage = response?.pagination?.currentPage || currentPage;
+      setHasMore(curPage < totalPages);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -41,6 +45,35 @@ function LeaderboardPage() {
   useEffect(() => {
     fetchLeaderboard();
   }, [fetchLeaderboard]);
+
+  // Compute current user global rank in background
+  useEffect(() => {
+    const auth = loadUserAuth();
+    if (!auth) { setCurrentUserRank(null); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        let p = 1;
+        const limit = 100;
+        while (true) {
+          const resp = await leaderboardAPI.getLeaderboard(p, limit, difficulty, timeFilter, sortBy);
+          const list = resp.leaderboard || [];
+          const idx = list.findIndex(u => String(u._id) === String(auth.userId) || u.username === auth.username);
+          if (idx !== -1) {
+            const rank = (p - 1) * limit + idx + 1;
+            if (!cancelled) setCurrentUserRank(rank);
+            break;
+          }
+          const totalPages = resp?.pagination?.totalPages || p;
+          if (p >= totalPages) { if (!cancelled) setCurrentUserRank(null); break; }
+          p += 1;
+        }
+      } catch {
+        if (!cancelled) setCurrentUserRank(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [difficulty, timeFilter, sortBy]);
   
   const loadMore = async () => {
     if (!loading && hasMore) {
@@ -97,6 +130,9 @@ function LeaderboardPage() {
       <div className="leaderboard-header">
         <h1>🏆 Leaderboard</h1>
         <p>Compete with players around the world!</p>
+        {currentUserRank && (
+          <div className="your-rank">Your Rank: #{currentUserRank}</div>
+        )}
       </div>
 
       {/* Enhanced Dropdown Filters */}
@@ -165,8 +201,10 @@ function LeaderboardPage() {
             
             {leaderboard.map((user, index) => {
               const globalRank = (page - 1) * 20 + index + 1;
+              const auth = loadUserAuth();
+              const isYou = auth && (String(user._id) === String(auth.userId) || user.username === auth.username);
               return (
-                <div key={user._id || index} className={`table-row ${globalRank <= 3 ? 'top-player' : ''}`}>
+                <div key={user._id || index} className={`table-row ${globalRank <= 3 ? 'top-player' : ''} ${isYou ? 'you' : ''}`}>
                   <div className="col-rank">
                     <span className={`rank-badge ${globalRank <= 3 ? 'medal' : ''}`}>
                       {globalRank <= 3 ? ['🥇', '🥈', '🥉'][globalRank - 1] : `#${globalRank}`}
@@ -174,7 +212,7 @@ function LeaderboardPage() {
                   </div>
                   <div className="col-player">
                     <div className="player-info">
-                      <span className="username">{user.username}</span>
+                      <span className="username">{user.username}{isYou ? ' (You)' : ''}</span>
                       {globalRank <= 10 && <span className="top-badge">TOP 10</span>}
                     </div>
                   </div>

@@ -20,8 +20,8 @@ function LevelSelectPage({ userType, guestGames, setGuestGames }) {
   };
   
   const handleQuickPlay = (level) => {
-    if (userType === "guest" && guestGames >= 5) {
-      alert("Guest users can only play 5 games per session. Please sign up or log in for unlimited play!");
+    if (userType === "guest" && guestGames >= 3) {
+      alert("Guest users can only play 3 games per day. Please sign up or log in for unlimited play!");
       navigate("/");
       return;
     }
@@ -30,7 +30,8 @@ function LevelSelectPage({ userType, guestGames, setGuestGames }) {
       return;
     }
     if (userType === "guest") setGuestGames(guestGames + 1);
-    navigate(`/game/${level}`);
+    // Navigate to level 1 of the selected difficulty
+    navigate(`/game/${level}/1`);
   };
 
   return (

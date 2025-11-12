@@ -12,7 +12,10 @@ const UserProfile = ({ setUserType }) => {
     totalWins: 0,
     winRate: 0,
     bestTime: null,
-    averageAttempts: 0
+    averageAttempts: 0,
+    totalPoints: 0,
+    currentLevel: { difficulty: 'easy', level: 1 },
+    completedLevels: []
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,7 +40,10 @@ const UserProfile = ({ setUserType }) => {
             ? ((profileData.user.totalGamesWon / profileData.user.totalGamesPlayed) * 100).toFixed(1)
             : 0,
           bestTime: profileData.user.bestTime,
-          averageAttempts: profileData.user.averageAttempts || 0
+          averageAttempts: profileData.user.averageAttempts || 0,
+          totalPoints: profileData.user.totalPoints || 0,
+          currentLevel: profileData.user.currentLevel || { difficulty: 'easy', level: 1 },
+          completedLevels: profileData.user.completedLevels || []
         });
       }
     } catch (err) {
@@ -107,6 +113,11 @@ const UserProfile = ({ setUserType }) => {
           <button className="play-btn" onClick={() => navigate('/levels')}>
             🎮 Play Game
           </button>
+          {user?.role === 'admin' && (
+            <button className="admin-btn" onClick={() => navigate('/admin')}>
+              ⚡ Admin Panel
+            </button>
+          )}
           <button className="logout-btn" onClick={handleLogout}>
             🚪 Logout
           </button>
@@ -170,11 +181,42 @@ const UserProfile = ({ setUserType }) => {
                   <div className="stat-label">Best Time</div>
                 </div>
               </div>
+              
+              <div className="stat-card">
+                <div className="stat-icon">💰</div>
+                <div className="stat-info">
+                  <div className="stat-number">{stats.totalPoints.toLocaleString()}</div>
+                  <div className="stat-label">Total Points</div>
+                </div>
+              </div>
+              
+              <div className="stat-card">
+                <div className="stat-icon">📈</div>
+                <div className="stat-info">
+                  <div className="stat-number">{stats.completedLevels.length}</div>
+                  <div className="stat-label">Levels Completed</div>
+                </div>
+              </div>
             </div>
 
             <div className="recent-activity">
-              <h3>Recent Activity</h3>
-              <p>Play some games to see your activity here!</p>
+              <h3>Current Progress</h3>
+              <div className="progress-info">
+                <div className="progress-item">
+                  <span className="progress-label">Current Level:</span>
+                  <span className="progress-value">
+                    {stats.currentLevel.difficulty.toUpperCase()} - Level {stats.currentLevel.level}
+                  </span>
+                </div>
+                <div className="progress-item">
+                  <span className="progress-label">Total Points:</span>
+                  <span className="progress-value points-highlight">{stats.totalPoints.toLocaleString()}</span>
+                </div>
+                <div className="progress-item">
+                  <span className="progress-label">Levels Completed:</span>
+                  <span className="progress-value">{stats.completedLevels.length}</span>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -212,6 +254,22 @@ const UserProfile = ({ setUserType }) => {
                 <div className="stat-row">
                   <span>Last Login:</span>
                   <span>{formatDate(user?.lastLogin)}</span>
+                </div>
+              </div>
+              
+              <div className="stats-category">
+                <h3>Points & Progress</h3>
+                <div className="stat-row">
+                  <span>Total Points:</span>
+                  <span className="points-highlight">{stats.totalPoints.toLocaleString()}</span>
+                </div>
+                <div className="stat-row">
+                  <span>Current Level:</span>
+                  <span>{stats.currentLevel.difficulty.toUpperCase()} - Level {stats.currentLevel.level}</span>
+                </div>
+                <div className="stat-row">
+                  <span>Levels Completed:</span>
+                  <span>{stats.completedLevels.length}</span>
                 </div>
               </div>
             </div>

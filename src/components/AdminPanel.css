@@ -1,3 +1,42 @@
+.filters-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 4px 12px 4px;
+}
+
+.chip {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.06);
+  font-size: 12px;
+}
+
+.btn-filter {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.04);
+  color: #e9ebff;
+  cursor: pointer;
+}
+
+.btn-filter.active { background: #6c5ce7; border-color: #6c5ce7; }
+
+/* Skeletons */
+.skeleton-row {
+  height: 36px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.12), rgba(255,255,255,0.06));
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+  margin: 8px 0;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
 /* Admin Panel Styles */
 .admin-container {
   min-height: 100vh;
@@ -239,7 +278,7 @@
 
 .form-row {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 2fr 1fr 1fr;
   gap: 15px;
 }
 

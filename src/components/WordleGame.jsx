@@ -1,18 +1,20 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "./WordleGame.css";
-import { gameAPI, isAuthenticated, getGuestId } from "../services/api";
-import { loadUserAuth } from "../utils/storage";
+import { gameAPI, isAuthenticated, getGuestId, authAPI } from "../services/api";
+import { loadUserAuth, clearUserAuth } from "../utils/storage";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 const MAX_ATTEMPTS = 6;
 
-export default function WordleGame() {
+export default function WordleGame({ userType }) {
   const navigate = useNavigate();
   const { level: urlDifficulty, number: levelNumber } = useParams();
   const auth = loadUserAuth();
   const isGuest = !isAuthenticated();
-  const currentLevel = parseInt(levelNumber) || 1;
+  const isLoggedIn = isAuthenticated();
+  // Handle both /game/easy and /game/easy/1 formats - default to level 1
+  const currentLevel = levelNumber ? parseInt(levelNumber) : 1;
   
   // Game state
   const [gameState, setGameState] = useState({
@@ -36,13 +38,60 @@ export default function WordleGame() {
   const [revealedLetters, setRevealedLetters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [points, setPoints] = useState(10000); // Start with base points for hints
+  const [userPoints, setUserPoints] = useState(0); // User's total points from profile
+  const [profileLevel, setProfileLevel] = useState(null); // { difficulty, level }
+  const [guestPoints, setGuestPoints] = useState(() => {
+    try { return parseInt(localStorage.getItem('wordlePoints') || '0', 10); } catch { return 0; }
+  });
   const [currentGamePoints, setCurrentGamePoints] = useState(0);
 
-  // Initialize game
+  // Initialize game and load user points
   useEffect(() => {
-    startNewGame(urlDifficulty || "easy");
-  }, [urlDifficulty]);
+    let isMounted = true;
+    const initializeGame = async () => {
+      if (!isMounted) return;
+      try {
+        await loadUserPoints();
+        const difficulty = urlDifficulty || "easy";
+        const level = currentLevel || 1;
+        console.log('🎮 Initializing game:', { difficulty, level, isAuthenticated: isAuthenticated() });
+        if (isMounted) {
+          await startNewGame(difficulty, level);
+        }
+      } catch (error) {
+        console.error('Failed to initialize game:', error);
+        if (isMounted) {
+          setError(error.message || 'Failed to start game');
+          setLoading(false);
+        }
+      }
+    };
+    initializeGame();
+    return () => {
+      isMounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlDifficulty, levelNumber]);
+
+  // Load user points from profile
+  const loadUserPoints = async () => {
+    if (isAuthenticated()) {
+      try {
+        const profile = await authAPI.getProfile();
+        setUserPoints(profile.user?.totalPoints || 0);
+        setProfileLevel(profile.user?.currentLevel || null);
+      } catch (err) {
+        console.error('Failed to load user points:', err);
+      }
+    }
+  };
+
+  // Persist guest points
+  useEffect(() => {
+    if (!isAuthenticated()) {
+      try { localStorage.setItem('wordlePoints', String(guestPoints)); } catch {}
+    }
+  }, [guestPoints]);
 
   // Timer
   useEffect(() => {
@@ -59,11 +108,22 @@ export default function WordleGame() {
       setLoading(true);
       setError("");
       
+      // Debug: Check authentication before starting game
+      const isAuth = isAuthenticated();
+      console.log('🎮 startNewGame called:', { 
+        difficulty, 
+        level, 
+        isAuthenticated: isAuth,
+        userType: userType,
+        hasToken: !!localStorage.getItem('auth_token')
+      });
+      
       const response = await gameAPI.startGame(difficulty, level);
       
       setGameState({
         word: response.word,
         hint: response.hint,
+        poeticLine: response.poeticLine,
         difficulty: response.difficulty,
         level: response.level || level,
         gameId: response.gameId,
@@ -81,20 +141,28 @@ export default function WordleGame() {
       setHintUsed(false);
       setRevealedLetters([]);
       setCurrentGamePoints(0);
-      setPoints(10000); // Reset session points for hints
       setKeyboard({});
+      
+      // Reload user points
+      if (isAuthenticated()) {
+        loadUserPoints();
+      }
       
     } catch (err) {
       console.error('Game start error:', err);
-      setError(err.message);
+      const errorMessage = err.message || 'Unknown error';
+      setError(errorMessage);
       
-      if (err.message.includes("Daily limit reached") || err.message.includes("limit reached")) {
+      if (errorMessage.includes("Daily limit reached") || errorMessage.includes("limit reached")) {
         setMessage("Daily limit reached. Please sign up for unlimited play!");
-      } else if (err.message.includes("Failed to fetch") || err.message.includes("Network Error")) {
+      } else if (errorMessage.includes("Failed to fetch") || errorMessage.includes("Network Error") || errorMessage.includes("Cannot connect")) {
         setError("Cannot connect to server. Please make sure the backend is running.");
         setMessage("🔌 Backend server connection failed. Please start the backend server and try again.");
+      } else if (errorMessage.includes("No word found")) {
+        setError("No word available for this level. Please contact admin to add words.");
+        setMessage("⚠️ This level doesn't have a word yet. Please try a different level or contact admin.");
       } else {
-        setMessage(`Error: ${err.message}`);
+        setMessage(`Error: ${errorMessage}`);
       }
     } finally {
       setLoading(false);
@@ -213,41 +281,45 @@ export default function WordleGame() {
     setKeyboard(newKeyboard);
   };
 
-  const useHint = () => {
-    if (gameStatus !== "playing" || points < 20) return;
-    
+  const useHint = async () => {
+    if (gameStatus !== "playing") return;
+
+    // Check if user has at least 20 points
+    if (userPoints < 20) {
+      setMessage(`💡 You need at least 20 points to use a hint. You currently have ${userPoints} points.`);
+      return;
+    }
+
     // Find an unrevealed letter position
     const word = gameState.word;
     const availablePositions = [];
-    
+
     for (let i = 0; i < word.length; i++) {
       if (!revealedLetters.includes(i) && !grid[currentRow][i]) {
         availablePositions.push(i);
       }
     }
-    
+
     if (availablePositions.length === 0) {
       setMessage("💡 No more letters to reveal!");
       return;
     }
-    
+
     // Reveal a random available letter
     const randomPos = availablePositions[Math.floor(Math.random() * availablePositions.length)];
     const letter = word[randomPos];
-    
+
     // Update the grid with the revealed letter
     const newGrid = [...grid];
     newGrid[currentRow][randomPos] = letter;
     setGrid(newGrid);
-    
+
     // Update revealed letters list
     setRevealedLetters([...revealedLetters, randomPos]);
-    
-    // Deduct points
-    setPoints(points - 20);
+
     setHintUsed(true);
-    
-    setMessage(`💡 Revealed letter '${letter}' at position ${randomPos + 1}! (-20 points)`);
+
+    setMessage(`💡 Revealed letter '${letter}' at position ${randomPos + 1}!`);
   };
 
   const endGame = async (won, attempts) => {
@@ -256,7 +328,7 @@ export default function WordleGame() {
     
     setCurrentGamePoints(gamePoints);
     setGameStatus(won ? "won" : "lost");
-    setMessage(won ? `🎉 Congratulations! You won ${gamePoints} points!` : `Game Over! The word was ${gameState.word}`);
+    setMessage(won ? `🎉 Congratulations! You completed the level and earned +${gamePoints} points!` : `Game Over! The word was ${gameState.word}`);
     
     // Submit game results for both authenticated and guest users
     try {
@@ -271,6 +343,13 @@ export default function WordleGame() {
         hintsUsed: hintUsed ? 1 : 0,
         points: gamePoints
       });
+      
+      // Update points locally
+      if (isAuthenticated()) {
+        await loadUserPoints();
+      } else if (won) {
+        setGuestPoints((p) => p + 10);
+      }
     } catch (err) {
       console.error("Failed to submit game:", err);
       // For guest users, show a note that progress isn't saved
@@ -333,29 +412,8 @@ export default function WordleGame() {
   };
 
   const calculatePoints = (won, attempts, timeTaken, hintsUsed, difficulty) => {
-    if (!won) return 0;
-    
-    let basePoints = 10000; // Increased by 10x
-    
-    // Difficulty multiplier
-    const difficultyMultiplier = {
-      easy: 1,
-      medium: 1.5,
-      hard: 2
-    };
-    basePoints *= difficultyMultiplier[difficulty] || 1;
-    
-    // Attempt bonus (fewer attempts = more points)
-    const attemptBonus = Math.max(0, (7 - attempts) * 1000); // Increased by 10x
-    
-    // Time bonus (faster = more points, max bonus at 30 seconds)
-    const timeBonus = Math.max(0, Math.min(3000, (120 - timeTaken) * 20)); // Increased by 10x
-    
-    // Hint penalty
-    const hintPenalty = hintsUsed * 1500; // Increased by 10x
-    
-    const totalPoints = Math.max(500, Math.round(basePoints + attemptBonus + timeBonus - hintPenalty)); // Increased by 10x
-    return totalPoints;
+    // Fixed scoring: +10 on win, 0 on loss
+    return won ? 10 : 0;
   };
 
   if (loading) {
@@ -370,13 +428,34 @@ export default function WordleGame() {
   }
 
   if (error) {
+    const isDailyLimit = error.includes("Daily limit reached") || error.includes("limit reached");
     return (
       <div className="game-wrapper">
         <div className="error-screen">
-          <h2>⚠️ Error</h2>
-          <p>{error}</p>
-          <button onClick={() => startNewGame()}>Try Again</button>
-          <button onClick={() => navigate("/")}>Go Home</button>
+          <div className="error-icon">⚠️</div>
+          <h2>Error</h2>
+          <p className="error-message">{error}</p>
+          {isDailyLimit && (
+            <div className="error-suggestion">
+              <p>💡 Want unlimited games?</p>
+              <p>Sign up for free to play as much as you want!</p>
+            </div>
+          )}
+          <div className="error-actions">
+            {!isDailyLimit && (
+              <button className="error-btn primary" onClick={() => startNewGame()}>
+                Try Again
+              </button>
+            )}
+            {isDailyLimit && (
+              <button className="error-btn primary" onClick={() => navigate("/signup")}>
+                🚀 Sign Up Free
+              </button>
+            )}
+            <button className="error-btn secondary" onClick={() => navigate("/")}>
+              Go Home
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -392,7 +471,13 @@ export default function WordleGame() {
               {gameState.difficulty.toUpperCase()} LEVEL {gameState.level}
             </span>
           </div>
-          {gameState.hint && (
+          {gameState.poeticLine && (
+            <div className="automatic-hint">
+              <span className="hint-icon">📜</span>
+              <span className="hint-text">{gameState.poeticLine}</span>
+            </div>
+          )}
+          {!gameState.poeticLine && gameState.hint && (
             <div className="automatic-hint">
               <span className="hint-icon">💡</span>
               <span className="hint-text">{gameState.hint}</span>
@@ -411,11 +496,22 @@ export default function WordleGame() {
           </div>
           <div className="stat">
             <span className="stat-label">Points:</span>
-            <span className="stat-value">{points}</span>
+            <span className="stat-value">{isAuthenticated() ? userPoints : guestPoints}</span>
           </div>
           {isGuest && (
             <div className="guest-info">
               <span className="guest-badge">Guest</span>
+            </div>
+          )}
+          {isLoggedIn && (
+            <div className="user-info">
+              <span className="user-badge">Logged In</span>
+            </div>
+          )}
+          {isAuthenticated() && profileLevel && (
+            <div className="stat">
+              <span className="stat-label">Profile Level:</span>
+              <span className="stat-value">{String(profileLevel.difficulty).toUpperCase()} LEVEL {profileLevel.level}</span>
             </div>
           )}
         </div>
@@ -428,27 +524,45 @@ export default function WordleGame() {
       )}
 
       <div className="game-board">
-        {grid.map((row, rowIndex) => (
-          <div key={rowIndex} className="game-row">
-            {row.map((letter, colIndex) => (
-              <div
-                key={colIndex}
-                className={`game-cell ${colors[rowIndex][colIndex]} ${
-                  rowIndex === currentRow && colIndex === currentCol ? "current" : ""
-                }`}
-              >
-                {letter}
-              </div>
-            ))}
-          </div>
-        ))}
+        {grid && grid.length > 0 ? (
+          grid.map((row, rowIndex) => (
+            <div key={rowIndex} className="game-row">
+              {row && row.length > 0 ? (
+                row.map((letter, colIndex) => (
+                  <div
+                    key={colIndex}
+                    className={`game-cell ${colors[rowIndex] && colors[rowIndex][colIndex] ? colors[rowIndex][colIndex] : ""} ${
+                      rowIndex === currentRow && colIndex === currentCol ? "current" : ""
+                    }`}
+                  >
+                    {letter || ""}
+                  </div>
+                ))
+              ) : (
+                Array(5).fill(0).map((_, colIndex) => (
+                  <div key={colIndex} className="game-cell"></div>
+                ))
+              )}
+            </div>
+          ))
+        ) : (
+          // Fallback: render empty grid if grid is not initialized
+          Array(MAX_ATTEMPTS).fill(0).map((_, rowIndex) => (
+            <div key={rowIndex} className="game-row">
+              {Array(5).fill(0).map((_, colIndex) => (
+                <div key={colIndex} className="game-cell"></div>
+              ))}
+            </div>
+          ))
+        )}
       </div>
 
       <div className="game-controls">
         <button
-          className={`hint-btn ${points < 20 ? 'disabled' : ''}`}
+          className={`hint-btn ${userPoints < 20 ? 'disabled' : ''}`}
           onClick={useHint}
-          disabled={gameStatus !== "playing" || points < 20}
+          disabled={gameStatus !== "playing" || userPoints < 20}
+          title={userPoints < 20 ? `You need 20 points to use a hint. You have ${userPoints} points.` : "Reveal one letter (costs 20 points)"}
         >
           💡 Reveal Letter (-20 pts)
         </button>
@@ -466,6 +580,19 @@ export default function WordleGame() {
         >
           🏠 Home
         </button>
+        {isAuthenticated() && (
+          <button
+            className="logout-btn"
+            onClick={() => {
+              authAPI.logout();
+              clearUserAuth();
+              navigate("/");
+              window.location.reload(); // Reload to reset state
+            }}
+          >
+            🚪 Logout
+          </button>
+        )}
       </div>
 
       <div className="virtual-keyboard">
