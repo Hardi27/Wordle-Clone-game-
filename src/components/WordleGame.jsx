@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "./WordleGame.css";
-import { gameAPI, isAuthenticated, getGuestId, authAPI } from "../services/api";
-import { loadUserAuth, clearUserAuth } from "../utils/storage";
+import { gameAPI, isAuthenticated, authAPI } from "../services/api";
+import { clearUserAuth } from "../utils/storage";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 const MAX_ATTEMPTS = 6;
@@ -10,7 +10,7 @@ const MAX_ATTEMPTS = 6;
 export default function WordleGame({ userType }) {
   const navigate = useNavigate();
   const { level: urlDifficulty, number: levelNumber } = useParams();
-  const auth = loadUserAuth();
+  
   const isGuest = !isAuthenticated();
   const isLoggedIn = isAuthenticated();
   // Handle both /game/easy and /game/easy/1 formats - default to level 1
@@ -44,6 +44,7 @@ export default function WordleGame({ userType }) {
     try { return parseInt(localStorage.getItem('wordlePoints') || '0', 10); } catch { return 0; }
   });
   const [currentGamePoints, setCurrentGamePoints] = useState(0);
+  const [pointsSpent, setPointsSpent] = useState(0); // Points spent on hints in current game
 
   // Initialize game and load user points
   useEffect(() => {
@@ -66,6 +67,28 @@ export default function WordleGame({ userType }) {
         }
       }
     };
+
+  // Key press handler at top level
+  const pressKey = (key) => {
+    if (gameStatus !== "playing" || loading) return;
+    if (key === "BACKSPACE") {
+      handleBackspace();
+    } else if (key === "ENTER") {
+      handleSubmit();
+    } else if (ALPHABET.includes(key)) {
+      handleLetterInput(key);
+    }
+  };
+
+  // Keyboard event listener
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      pressKey(e.key.toUpperCase());
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [gameStatus, loading]);
+
     initializeGame();
     return () => {
       isMounted = false;
@@ -140,12 +163,14 @@ export default function WordleGame({ userType }) {
       setTimeElapsed(0);
       setHintUsed(false);
       setRevealedLetters([]);
+      setPointsSpent(0);
       setCurrentGamePoints(0);
       setKeyboard({});
       
       // Reload user points
       if (isAuthenticated()) {
-        loadUserPoints();
+        // Server will update total based on submitted points. Refresh profile to reflect net change.
+        await loadUserPoints();
       }
       
     } catch (err) {
@@ -169,27 +194,7 @@ export default function WordleGame({ userType }) {
     }
   };
 
-  const handleKeyPress = useCallback((key) => {
-    if (gameStatus !== "playing" || loading) return;
-
-    if (key === "BACKSPACE") {
-      handleBackspace();
-    } else if (key === "ENTER") {
-      handleSubmit();
-    } else if (ALPHABET.includes(key)) {
-      handleLetterInput(key);
-    }
-  }, [gameStatus, loading, currentRow, currentCol]);
-
-  // Keyboard event listener
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      handleKeyPress(e.key.toUpperCase());
-    };
-    
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleKeyPress]);
+  
 
   const handleLetterInput = (letter) => {
     if (currentCol < 5) {
@@ -284,9 +289,10 @@ export default function WordleGame({ userType }) {
   const useHint = async () => {
     if (gameStatus !== "playing") return;
 
-    // Check if user has at least 20 points
-    if (userPoints < 20) {
-      setMessage(`💡 You need at least 20 points to use a hint. You currently have ${userPoints} points.`);
+    // Check if user has at least 20 available points (accounting for already spent this game)
+    const available = (isAuthenticated() ? userPoints : guestPoints) - pointsSpent;
+    if (available < 20) {
+      setMessage(`💡 You need at least 20 points to use a hint. Available now: ${available < 0 ? 0 : available} points.`);
       return;
     }
 
@@ -318,6 +324,7 @@ export default function WordleGame({ userType }) {
     setRevealedLetters([...revealedLetters, randomPos]);
 
     setHintUsed(true);
+    setPointsSpent(prev => prev + 20); // Spend points immediately for UI
 
     setMessage(`💡 Revealed letter '${letter}' at position ${randomPos + 1}!`);
   };
@@ -346,9 +353,11 @@ export default function WordleGame({ userType }) {
       
       // Update points locally
       if (isAuthenticated()) {
+        // Server will update total based on submitted points. Refresh profile to reflect net change.
         await loadUserPoints();
-      } else if (won) {
-        setGuestPoints((p) => p + 10);
+      } else {
+        // Guest points are local; add the actual gamePoints earned (already includes deduction)
+        setGuestPoints((p) => p + gamePoints);
       }
     } catch (err) {
       console.error("Failed to submit game:", err);
@@ -363,9 +372,7 @@ export default function WordleGame({ userType }) {
     startNewGame(gameState.difficulty);
   };
 
-  const changeDifficulty = (difficulty) => {
-    startNewGame(difficulty);
-  };
+  
 
   const getNextLevel = () => {
     const currentDifficulty = gameState.difficulty;
@@ -412,8 +419,10 @@ export default function WordleGame({ userType }) {
   };
 
   const calculatePoints = (won, attempts, timeTaken, hintsUsed, difficulty) => {
-    // Fixed scoring: +10 on win, 0 on loss
-    return won ? 10 : 0;
+    // Base +10 on win, 0 on loss, minus points spent for hints (20 each)
+    const base = won ? 10 : 0;
+    const deduction = pointsSpent; // each hint spends 20
+    return Math.max(0, base - deduction);
   };
 
   if (loading) {
@@ -496,7 +505,7 @@ export default function WordleGame({ userType }) {
           </div>
           <div className="stat">
             <span className="stat-label">Points:</span>
-            <span className="stat-value">{isAuthenticated() ? userPoints : guestPoints}</span>
+            <span className="stat-value">{Math.max(0, (isAuthenticated() ? userPoints : guestPoints) - (gameStatus === 'playing' ? pointsSpent : 0))}</span>
           </div>
           {isGuest && (
             <div className="guest-info">
@@ -601,7 +610,7 @@ export default function WordleGame({ userType }) {
             <button
               key={letter}
               className={`keyboard-key ${keyboard[letter] || ""}`}
-              onClick={() => handleKeyPress(letter)}
+              onClick={() => pressKey(letter)}
             >
               {letter}
             </button>
@@ -612,7 +621,7 @@ export default function WordleGame({ userType }) {
             <button
               key={letter}
               className={`keyboard-key ${keyboard[letter] || ""}`}
-              onClick={() => handleKeyPress(letter)}
+              onClick={() => pressKey(letter)}
             >
               {letter}
             </button>
@@ -621,7 +630,7 @@ export default function WordleGame({ userType }) {
         <div className="keyboard-row">
           <button
             className="keyboard-key special-key"
-            onClick={() => handleKeyPress("ENTER")}
+            onClick={() => pressKey("ENTER")}
           >
             ENTER
           </button>
@@ -629,14 +638,14 @@ export default function WordleGame({ userType }) {
             <button
               key={letter}
               className={`keyboard-key ${keyboard[letter] || ""}`}
-              onClick={() => handleKeyPress(letter)}
+              onClick={() => pressKey(letter)}
             >
               {letter}
             </button>
           ))}
           <button
             className="keyboard-key special-key"
-            onClick={() => handleKeyPress("BACKSPACE")}
+            onClick={() => pressKey("BACKSPACE")}
           >
             ⌫
           </button>

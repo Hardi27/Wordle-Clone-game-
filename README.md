@@ -7,8 +7,9 @@ A full-stack Wordle clone game built with React (frontend) and Node.js/Express/M
 ```
 wordle-clone/
 ├── backend/          # Express.js API server
-├── frontend/         # React application
-├── db-backup/        # Database backup files
+├── public/           # CRA public assets (minimal)
+├── src/              # React application (authoritative frontend)
+├── _archive/         # Archived old/utility files (safe rollback)
 ├── README.md         # This file
 └── .gitignore        # Git ignore rules
 ```
@@ -57,7 +58,7 @@ cd backend
 npm install
 ```
 
-Create a `.env` file in the backend directory (copy from `.env.example`):
+Create a `config.env` file in the backend directory (copy from `.env.example`):
 ```env
 MONGO_URI=mongodb://127.0.0.1:27017/wordle_game_db
 JWT_SECRET=your_jwt_secret_here
@@ -73,29 +74,16 @@ Start the backend server:
 npm start
 ```
 
-### 3. Frontend Setup
+### 3. Frontend Setup (root CRA)
 ```bash
-cd ../frontend
+cd ..   # project root
 npm install
-```
-
-Create a `.env` file in the frontend directory (copy from `.env.example`):
-```env
-REACT_APP_API_BASE=http://localhost:4000
-```
-
-Start the frontend development server:
-```bash
 npm start
 ```
 
 ### 4. Database Setup
-If you have existing data, restore from backup:
-```bash
-mongorestore --db wordle_game_db ./db-backup/wordle_game_db
-```
-
-The application will automatically initialize with default words if the database is empty.
+- Optional: seed using `backend/setup-database.js` if running against a fresh DB.
+- The application will initialize correctly with an empty DB; words/admin can be seeded via the setup script.
 
 ## Usage
 
@@ -109,22 +97,25 @@ The application will automatically initialize with default words if the database
 ## API Endpoints
 
 ### Authentication
-- `POST /api/auth/signup` - User registration
-- `POST /api/auth/login` - User login
+- `POST /api/signup` - User registration
+- `POST /api/login` - User login
 
 ### Game
 - `POST /api/game/start` - Start a new game
 - `POST /api/game/submit` - Submit game results
 
 ### User
-- `GET /api/user/profile` - Get user profile
+- `GET /api/profile` - Get user profile
 
 ### Leaderboard
 - `GET /api/leaderboard` - Get global rankings
 
 ### Admin (Admin users only)
-- `POST /api/admin/words` - Add new words
-- `GET /api/admin/words` - Get all words
+- `GET /api/admin/stats` - Platform summary stats
+- `GET /api/admin/users` - Paginated users list
+- `DELETE /api/admin/users/:id` - Delete a user
+- `GET /api/admin/activity/games` - Recent games
+- `GET /api/admin/activity/users` - Recent users
 
 ## Game Rules
 
@@ -139,20 +130,10 @@ The application will automatically initialize with default words if the database
 
 ## Development
 
-### Running Tests
-```bash
-cd frontend
-npm test
-```
+- Run frontend at project root: `npm start`
+- Run backend in backend/: `npm start`
+- Build frontend for production from root: `npm run build`
 
-### Building for Production
-```bash
-cd frontend
-npm run build
-```
-
-### Backend Development
-The backend server supports hot reloading during development.
 
 ## Contributing
 
